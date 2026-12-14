@@ -46,6 +46,9 @@ jobs:
         run: |
           cargo update -p serde_test --precise 1.0.163
           cargo update -p serde --precise 1.0.69
+      - name: Pin serde for Rust 1.70
+        if: "${{ matrix.rust == '1.70.0' }}"
+        run: cargo update -p serde --precise 1.0.229
       - name: Build
         run: |
           cargo build -v --no-default-features
