@@ -242,6 +242,47 @@ impl<const CAP: usize> ArrayString<CAP>
         }
     }
 
+    /// Inserts a character at byte index `idx`, shifting the suffix to the right.
+    ///
+    /// **Panics** if `idx` is not a character boundary in the string or if
+    /// the character would exceed the capacity.
+    ///
+    /// ```
+    /// use arrayvec::ArrayString;
+    ///
+    /// let mut s = ArrayString::<5>::from("caf").unwrap();
+    /// s.insert(3, 'é');
+    /// assert_eq!(s.as_str(), "café");
+    /// ```
+    #[track_caller]
+    pub fn insert(&mut self, idx: usize, c: char) {
+        self.try_insert(idx, c).unwrap();
+    }
+
+    /// Inserts a character at byte index `idx`, shifting the suffix to the right.
+    ///
+    /// Returns the character in a `CapacityError` without changing the string
+    /// if there is insufficient space.
+    ///
+    /// **Panics** if `idx` is not a character boundary in the string.
+    ///
+    /// ```
+    /// use arrayvec::ArrayString;
+    ///
+    /// let mut s = ArrayString::<5>::from("aé").unwrap();
+    /// s.try_insert(1, 'β').unwrap();
+    /// assert_eq!(s.try_insert(0, 'x').unwrap_err().element(), 'x');
+    /// assert_eq!(s.as_str(), "aβé");
+    /// ```
+    #[track_caller]
+    pub fn try_insert(&mut self, idx: usize, c: char) -> Result<(), CapacityError<char>> {
+        assert!(self.is_char_boundary(idx));
+        self.try_push(c)?;
+        let len = self.len();
+        self.xs[idx..len].rotate_right(c.len_utf8());
+        Ok(())
+    }
+
     /// Adds the given string slice to the end of the string.
     ///
     /// ***Panics*** if the backing array is not large enough to fit the string.
