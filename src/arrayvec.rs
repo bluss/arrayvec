@@ -39,6 +39,16 @@ use crate::utils::MakeMaybeUninit;
 ///
 /// It offers a simple API but also dereferences to a slice, so that the full slice API is
 /// available. The ArrayVec can be converted into a by value iterator.
+///
+/// # Invariants
+///
+/// An `ArrayVec` maintains the following invariants:
+///
+/// - The capacity `CAP` must not exceed the largest supported capacity.
+/// - Its length is at most its capacity.
+/// - The first `self.len()` elements are initialized, valid values of `T` owned by
+///   the vector.
+/// - The remaining capacity may contain uninitialized memory.
 #[repr(C)]
 pub struct ArrayVec<T, const CAP: usize> {
     len: LenUint,
@@ -210,8 +220,9 @@ impl<T, const CAP: usize> ArrayVec<T, CAP> {
 
     /// Push `element` to the end of the vector without checking the capacity.
     ///
-    /// It is up to the caller to ensure the capacity of the vector is
-    /// sufficiently large.
+    /// # Safety
+    ///
+    /// The caller must ensure that `self.len() < self.capacity()`.
     ///
     /// This method uses *debug assertions* to check that the arrayvec is not full.
     ///
@@ -575,8 +586,17 @@ impl<T, const CAP: usize> ArrayVec<T, CAP> {
 
     /// Set the vector’s length without dropping or moving out elements
     ///
-    /// This method is `unsafe` because it changes the notion of the
-    /// number of “valid” elements in the vector. Use with care.
+    /// When increasing the length, this method does not initialize any elements.
+    /// When decreasing the length, this method does not drop the removed
+    /// elements, which may result in resource leaks.
+    ///
+    /// # Safety
+    ///
+    /// - `length` must not exceed `self.capacity()`.
+    /// - If `length` is greater than `self.len()`, all elements in the range
+    ///   `self.len()..length` must already be initialized with valid values of `T`.
+    ///
+    /// # Panics
     ///
     /// This method uses *debug assertions* to check that `length` is
     /// not greater than the capacity.
@@ -700,10 +720,16 @@ impl<T, const CAP: usize> ArrayVec<T, CAP> {
         }
     }
 
-    /// Return the inner fixed size array.
+    /// Returns the inner fixed-size array.
     ///
-    /// Safety:
-    /// This operation is safe if and only if length equals capacity.
+    /// # Safety
+    ///
+    /// `self.len()` must equal `self.capacity()`, ensuring that all elements
+    /// of the returned array are initialized.
+    ///
+    /// # Panics
+    ///
+    /// Panics if debug assertions are enabled and the vector is not full.
     pub unsafe fn into_inner_unchecked(self) -> [T; CAP] {
         debug_assert_eq!(self.len(), self.capacity());
         let self_ = ManuallyDrop::new(self);
