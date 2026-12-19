@@ -27,15 +27,24 @@ use serde::{Serialize, Deserialize, Serializer, Deserializer};
 /// The `ArrayString` is a string backed by a fixed size array. It keeps track
 /// of its length, and is parameterized by `CAP` for the maximum capacity.
 ///
-/// `CAP` is of type `usize` but is range limited to `u32::MAX` (or `u16` on 16-bit targets);
-/// attempting to create larger arrayvecs with larger capacity will panic.
+/// `CAP` is of type `usize` but is range limited to `u32::MAX` (or `u16::MAX` on 16-bit targets);
+/// attempting to create an `ArrayString` with a larger capacity will panic.
 ///
 /// The string is a contiguous value that you can store directly on the stack
 /// if needed.
+///
+/// # Invariants
+///
+/// An `ArrayString` maintains the following invariants:
+///
+/// - The capacity `CAP` must not exceed the largest supported capacity.
+/// - Its length, measured in bytes, is at most its capacity.
+/// - The first `self.len()` bytes are initialized and form a valid UTF-8 string.
+/// - The remaining capacity may contain uninitialized memory.
 #[derive(Copy)]
 #[repr(C)]
 pub struct ArrayString<const CAP: usize> {
-    // the `len` first elements of the array are initialized
+    // the `len` first bytes of the array are initialized
     len: LenUint,
     xs: [MaybeUninit<u8>; CAP],
 }
@@ -391,13 +400,22 @@ impl<const CAP: usize> ArrayString<CAP>
         }
     }
 
-    /// Set the strings’s length.
+    /// Sets the string's length in bytes without modifying its contents.
     ///
-    /// This function is `unsafe` because it changes the notion of the
-    /// number of “valid” bytes in the string. Use with care.
+    /// This method does not initialize bytes or validate UTF-8.
+    /// When decreasing the length, the removed bytes are not erased.
     ///
-    /// This method uses *debug assertions* to check the validity of `length`
-    /// and may use other debug assertions.
+    /// # Safety
+    ///
+    /// - `length` must not exceed `self.capacity()`.
+    /// - If `length` is greater than `self.len()`, all newly exposed bytes
+    ///   must already be initialized.
+    /// - The resulting byte sequence must be valid UTF-8.
+    ///
+    /// # Panics
+    ///
+    /// Panics if debug assertions are enabled and `length` exceeds
+    /// `self.capacity()`.
     pub unsafe fn set_len(&mut self, length: usize) {
         // type invariant that capacity always fits in LenUint
         debug_assert!(length <= self.capacity());
