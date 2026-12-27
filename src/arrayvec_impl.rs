@@ -40,22 +40,35 @@ pub(crate) trait ArrayVecImpl {
         self.try_push(element).unwrap()
     }
 
+    #[track_caller]
+    fn push_mut(&mut self, element: Self::Item) -> &mut Self::Item {
+        self.try_push_mut(element).unwrap()
+    }
+
     fn try_push(&mut self, element: Self::Item) -> Result<(), CapacityError<Self::Item>> {
+        self.try_push_mut(element).map(|_| ())
+    }
+
+    fn try_push_mut(&mut self, element: Self::Item) -> Result<&mut Self::Item, CapacityError<Self::Item>> {
         if self.len() < Self::CAPACITY {
             unsafe {
-                self.push_unchecked(element);
+                Ok(self.push_unchecked_mut(element))
             }
-            Ok(())
         } else {
             Err(CapacityError::new(element))
         }
     }
 
     unsafe fn push_unchecked(&mut self, element: Self::Item) {
+        let _ = self.push_unchecked_mut(element);
+    }
+
+    unsafe fn push_unchecked_mut(&mut self, element: Self::Item) -> &mut Self::Item {
         let len = self.len();
         debug_assert!(len < Self::CAPACITY);
         ptr::write(self.as_mut_ptr().add(len), element);
         self.set_len(len + 1);
+        &mut *self.as_mut_ptr().add(len)
     }
 
     fn pop(&mut self) -> Option<Self::Item> {

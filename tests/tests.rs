@@ -859,3 +859,47 @@ fn test_arraystring_zero_filled_has_some_sanity_checks() {
     assert_eq!(string.as_str(), "\0\0\0\0");
     assert_eq!(string.len(), 4);
 }
+
+#[test]
+fn test_push_mut_and_try_push_mut() {
+    let mut v = ArrayVec::<String, 3>::new();
+    let r0 = v.push_mut(String::from("a"));
+    r0.push('1');
+    let r1 = v.try_push_mut(String::from("b")).unwrap();
+    r1.push('2');
+    unsafe {
+        let r2 = v.push_unchecked_mut(String::from("c"));
+        r2.push('3');
+    }
+    assert_eq!(&v[..], &["a1", "b2", "c3"]);
+
+    let err = v.try_push_mut(String::from("overflow")).unwrap_err();
+    assert_eq!(err.element(), "overflow");
+}
+
+#[test]
+fn test_insert_mut_and_try_insert_mut() {
+    let mut v = ArrayVec::<String, 3>::new();
+    v.insert_mut(0, String::from("c")).push('!');
+    v.try_insert_mut(0, String::from("a")).unwrap().push('!');
+    v.insert_mut(1, String::from("b")).push('!');
+    assert_eq!(&v[..], &["a!", "b!", "c!"]);
+
+    let err = v.try_insert_mut(1, String::from("overflow")).unwrap_err();
+    assert_eq!(err.element(), "overflow");
+}
+
+#[test]
+#[should_panic]
+fn test_push_mut_panic_when_full() {
+    let mut v = ArrayVec::<i32, 1>::new();
+    v.push_mut(1);
+    v.push_mut(2);
+}
+
+#[test]
+#[should_panic]
+fn test_insert_mut_panic_out_of_bounds() {
+    let mut v = ArrayVec::<i32, 2>::new();
+    v.insert_mut(1, 10);
+}
