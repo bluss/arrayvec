@@ -182,6 +182,25 @@ impl<T, const CAP: usize> ArrayVec<T, CAP> {
         ArrayVecImpl::push(self, element)
     }
 
+    /// Push `element` to the end of the vector, returning a mutable reference to it.
+    ///
+    /// ***Panics*** if the vector is already full.
+    ///
+    /// ```
+    /// use arrayvec::ArrayVec;
+    ///
+    /// let mut array = ArrayVec::<_, 2>::new();
+    ///
+    /// *array.push_mut(1) += 10;
+    /// *array.push_mut(2) += 20;
+    ///
+    /// assert_eq!(&array[..], &[11, 22]);
+    /// ```
+    #[track_caller]
+    pub fn push_mut(&mut self, element: T) -> &mut T {
+        ArrayVecImpl::push_mut(self, element)
+    }
+
     /// Push `element` to the end of the vector.
     ///
     /// Return `Ok` if the push succeeds, or return an error if the vector
@@ -208,6 +227,26 @@ impl<T, const CAP: usize> ArrayVec<T, CAP> {
         ArrayVecImpl::try_push(self, element)
     }
 
+    /// Push `element` to the end of the vector, returning a mutable reference to it.
+    ///
+    /// Return `Ok(&mut element)` if the push succeeds, or return an error if the vector
+    /// is already full.
+    ///
+    /// ```
+    /// use arrayvec::ArrayVec;
+    ///
+    /// let mut array = ArrayVec::<_, 2>::new();
+    ///
+    /// *array.try_push_mut(1).unwrap() += 10;
+    /// *array.try_push_mut(2).unwrap() += 20;
+    ///
+    /// assert_eq!(&array[..], &[11, 22]);
+    /// assert!(array.try_push_mut(3).is_err());
+    /// ```
+    pub fn try_push_mut(&mut self, element: T) -> Result<&mut T, CapacityError<T>> {
+        ArrayVecImpl::try_push_mut(self, element)
+    }
+
     /// Push `element` to the end of the vector without checking the capacity.
     ///
     /// It is up to the caller to ensure the capacity of the vector is
@@ -231,6 +270,32 @@ impl<T, const CAP: usize> ArrayVec<T, CAP> {
     /// ```
     pub unsafe fn push_unchecked(&mut self, element: T) {
         ArrayVecImpl::push_unchecked(self, element)
+    }
+
+    /// Push `element` to the end of the vector without checking the capacity,
+    /// returning a mutable reference to it.
+    ///
+    /// It is up to the caller to ensure the capacity of the vector is
+    /// sufficiently large.
+    ///
+    /// This method uses *debug assertions* to check that the arrayvec is not full.
+    ///
+    /// ```
+    /// use arrayvec::ArrayVec;
+    ///
+    /// let mut array = ArrayVec::<_, 2>::new();
+    ///
+    /// if array.len() + 2 <= array.capacity() {
+    ///     unsafe {
+    ///         *array.push_unchecked_mut(1) += 10;
+    ///         *array.push_unchecked_mut(2) += 20;
+    ///     }
+    /// }
+    ///
+    /// assert_eq!(&array[..], &[11, 22]);
+    /// ```
+    pub unsafe fn push_unchecked_mut(&mut self, element: T) -> &mut T {
+        ArrayVecImpl::push_unchecked_mut(self, element)
     }
 
     /// Shortens the vector, keeping the first `len` elements and dropping
@@ -288,6 +353,30 @@ impl<T, const CAP: usize> ArrayVec<T, CAP> {
         self.try_insert(index, element).unwrap()
     }
 
+    /// Insert `element` at position `index`, returning a mutable reference to it.
+    ///
+    /// Shift up all elements after `index`.
+    ///
+    /// It is an error if the index is greater than the length or if the
+    /// arrayvec is full.
+    ///
+    /// ***Panics*** if the array is full or the `index` is out of bounds. See
+    /// `try_insert_mut` for fallible version.
+    ///
+    /// ```
+    /// use arrayvec::ArrayVec;
+    ///
+    /// let mut array = ArrayVec::<_, 2>::new();
+    ///
+    /// *array.insert_mut(0, 1) += 10;
+    /// *array.insert_mut(0, 2) += 20;
+    /// assert_eq!(&array[..], &[22, 11]);
+    /// ```
+    #[track_caller]
+    pub fn insert_mut(&mut self, index: usize, element: T) -> &mut T {
+        self.try_insert_mut(index, element).unwrap()
+    }
+
     /// Insert `element` at position `index`.
     ///
     /// Shift up all elements after `index`; the `index` must be less than
@@ -309,6 +398,29 @@ impl<T, const CAP: usize> ArrayVec<T, CAP> {
     ///
     /// ```
     pub fn try_insert(&mut self, index: usize, element: T) -> Result<(), CapacityError<T>> {
+        self.try_insert_mut(index, element).map(|_| ())
+    }
+
+    /// Insert `element` at position `index`, returning a mutable reference to it.
+    ///
+    /// Shift up all elements after `index`; the `index` must be less than
+    /// or equal to the length.
+    ///
+    /// Returns an error if vector is already at full capacity.
+    ///
+    /// ***Panics*** `index` is out of bounds.
+    ///
+    /// ```
+    /// use arrayvec::ArrayVec;
+    ///
+    /// let mut array = ArrayVec::<_, 2>::new();
+    ///
+    /// *array.try_insert_mut(0, 1).unwrap() += 10;
+    /// *array.try_insert_mut(0, 2).unwrap() += 20;
+    /// assert!(array.try_insert_mut(0, 3).is_err());
+    /// assert_eq!(&array[..], &[22, 11]);
+    /// ```
+    pub fn try_insert_mut(&mut self, index: usize, element: T) -> Result<&mut T, CapacityError<T>> {
         if index > self.len() {
             panic_oob!("try_insert", index, self.len())
         }
@@ -330,8 +442,8 @@ impl<T, const CAP: usize> ArrayVec<T, CAP> {
                 ptr::write(p, element);
             }
             self.set_len(len + 1);
+            Ok(&mut *self.get_unchecked_ptr(index))
         }
-        Ok(())
     }
 
     /// Remove the last element in the vector and return it.
